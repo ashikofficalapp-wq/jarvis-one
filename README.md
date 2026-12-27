@@ -1,29 +1,44 @@
-# Jarvis — Android Voice Assistant
+# Jarvis 2 — Source Code (Ashik Bhaiya Edition)
 
-Two-character (Jarvis boy + Nova girl) voice AI assistant for Android.
-Build this in AI Studio / Android Studio exactly as the source says. Do not change the code structure.
+Jarvis 2 is a two-character voice AI assistant app for Android, made by
+**Ashik Bhaiya**. Woh ek coding developer hain.
+This is the full source code of the viewers version (v2.4).
 
-## App details
-- Package: `com.jarvis.assistant`
-- minSdk 26, targetSdk 34, compileSdk 35
-- Kotlin + Jetpack Compose, JDK 17
-- Version 1.0 (versionCode 1)
+## What's inside
 
-## Features in source
-- Gemini Live voice conversation (DuoEngine, GeminiLiveClient, LiveVoiceSession)
-- Wake word with Vosk offline model (`model-en-us` in assets — large binary, add separately, not in this repo)
-- Floating face overlay, subtitle overlay, foreground service
-- Accessibility service for screen control and tools (open apps, direct tools, screen inspector)
-- Memory and preferences, encrypted settings
-- Character images: `app/src/main/assets/jarvis_boy.webp`, `nova_girl.webp`
+- `src/com/jarvisviewer/app/` — Java source (MainActivity, control service,
+  orb service, live watcher, foreground service)
+- `assets/www/index.html` — the whole UI + brain logic (single file)
+- `assets/www/powers.js` — extra powers/tools script
+- `AndroidManifest.xml`, `res/` — manifest, launcher icons, strings
+- `libs/` — AndroidX jars used at build time (core, webkit, annotation)
+- `build.sh` — manual build script (no Gradle / Android Studio needed)
 
-## Build steps
-1. Open this folder in Android Studio (or AI Studio).
-2. Add the Vosk model folder `model-en-us` into `app/src/main/assets/`.
-3. Set `sdk.dir` in `local.properties` to your Android SDK.
-4. Build: `./gradlew assembleDebug`
-5. Install the APK, open Settings in the app, paste your own Gemini API key (never share the key, never put it in code).
-6. Allow microphone, overlay and accessibility permissions when asked.
+## How to build the APK
 
-## Dependencies
-Compose BOM 2024.10.00, core-ktx 1.13.1, activity-compose 1.9.3, security-crypto, OkHttp 4.12.0, Gson 2.11.0, coroutines 1.8.1, vosk-android 0.3.75, jna 5.18.1.
+You need JDK 17+ and Android SDK build-tools 34 with platform android-34.
+
+```sh
+export JAVA_HOME=/path/to/jdk
+export ANDROID_HOME=/path/to/android-sdk
+./build.sh
+```
+
+This produces `Jarvis-2.apk` in this folder. The script creates a local
+`debug.keystore` on first run and signs with it, so your build will have a
+different signature from the official release — uninstall the old app first
+if Android refuses to install over it.
+
+## Gemini API key (important)
+
+There is **no API key in this source code**. Every user adds their own free
+Gemini key inside the app: first-run setup asks for it, or later in
+Settings. Get a free key from https://aistudio.google.com/apikey
+
+Never share your key with anyone and never paste it into the code.
+
+## Notes
+
+- Package: `com.jarvisviewer.app`, version 2.4 (versionCode 7), minSdk 26.
+- Both characters start with empty memory; the app learns about its user.
+- Whole app UI is in English.

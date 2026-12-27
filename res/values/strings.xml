@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_desc">Gives Jarvis the power to read the screen and tap, swipe and type on your spoken command, so it can do your work inside other apps too.</string>
+</resources>
