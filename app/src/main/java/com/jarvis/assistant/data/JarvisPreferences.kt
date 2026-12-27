@@ -40,9 +40,6 @@ class JarvisPreferences(context: Context) {
     private val _voiceFlow = MutableStateFlow(getVoice())
     val voiceFlow: StateFlow<String> = _voiceFlow.asStateFlow()
 
-    private val _personaFlow = MutableStateFlow(getPersona())
-    val personaFlow: StateFlow<Persona> = _personaFlow.asStateFlow()
-
     private val _wakeWordEnabledFlow = MutableStateFlow(isWakeWordEnabled())
     val wakeWordEnabledFlow: StateFlow<Boolean> = _wakeWordEnabledFlow.asStateFlow()
 
@@ -81,57 +78,12 @@ class JarvisPreferences(context: Context) {
         _voiceFlow.value = voiceName
     }
 
-    /** Current assistant (Jarvis/Angel/Anisha/Maya/Kuttus), persisted. */
-    fun getPersona(): Persona = Persona.fromKey(prefs.getString(KEY_PERSONA, null))
-
-    fun setPersona(persona: Persona) {
-        prefs.edit().putString(KEY_PERSONA, persona.key).apply()
-        _personaFlow.value = persona
-        // Keep the legacy voice pref in step with the persona voice.
-        prefs.edit().putString(KEY_VOICE, persona.voiceName).apply()
-        _voiceFlow.value = persona.voiceName
-    }
-
-    /** Fenrir style: Classic / Deep / Fun. Default Fun until user chooses. */
-    fun getFenrirStyle(): String =
-        prefs.getString(KEY_FENRIR_STYLE, "Fun")?.takeIf { it in listOf("Classic", "Deep", "Fun") } ?: "Fun"
-
-    fun setFenrirStyle(style: String) {
-        if (style in listOf("Classic", "Deep", "Fun")) {
-            prefs.edit().putString(KEY_FENRIR_STYLE, style).apply()
-        }
-    }
-
     fun isWakeWordEnabled(): Boolean = prefs.getBoolean(KEY_WAKE_WORD, true)
 
     fun setWakeWordEnabled(enabled: Boolean) {
-        // Turning always-listen ON is an explicit user start: clear any
-        // earlier user-stop so watchdog/boot/swipe-restart may run again.
-        // Turning it OFF is a user stop: nothing may resurrect listening.
-        // commit(), not apply(): a user stop must be on disk before any
-        // process death / swipe-away, or a restart path could resurrect
-        // listening the user deliberately stopped.
-        prefs.edit()
-            .putBoolean(KEY_WAKE_WORD, enabled)
-            .putBoolean(KEY_USER_STOPPED, !enabled)
-            .commit()
+        prefs.edit().putBoolean(KEY_WAKE_WORD, enabled).apply()
         _wakeWordEnabledFlow.value = enabled
     }
-
-    /**
-     * Persisted "user pressed Stop" flag. Survives process death, swipe-away
-     * and reboot, so no alarm/watchdog/boot path restarts listening after a
-     * deliberate stop. Cleared only by explicitly enabling wake word again.
-     */
-    fun isUserStopped(): Boolean = prefs.getBoolean(KEY_USER_STOPPED, false)
-
-    fun setUserStopped(stopped: Boolean) {
-        // commit(): the stop flag must survive immediate process death.
-        prefs.edit().putBoolean(KEY_USER_STOPPED, stopped).commit()
-    }
-
-    /** True only when the user wants always-listen AND has not pressed Stop. */
-    fun shouldAlwaysListen(): Boolean = isWakeWordEnabled() && !isUserStopped()
 
     fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, true)
 
@@ -142,18 +94,8 @@ class JarvisPreferences(context: Context) {
 
     fun getUserName(): String = prefs.getString(KEY_USER_NAME, "")?.trim().orEmpty()
 
-    fun getLanguage(): String = prefs.getString(KEY_LANGUAGE, "auto")?.trim().orEmpty().ifBlank { "auto" }
+    fun getLanguage(): String = prefs.getString(KEY_LANGUAGE, "hi")?.trim().orEmpty().ifBlank { "hi" }
 
-    fun isBackTapEnabled(): Boolean = prefs.getBoolean("back_tap_enabled", true)
-    fun setBackTapEnabled(v: Boolean) { prefs.edit().putBoolean("back_tap_enabled", v).apply() }
-    fun getBackTapSensitivity(): Int = prefs.getInt("back_tap_sensitivity", 2)
-    fun setBackTapSensitivity(v: Int) { prefs.edit().putInt("back_tap_sensitivity", v.coerceIn(1,3)).apply() }
-    fun isScamShieldEnabled(): Boolean = prefs.getBoolean("scam_shield_enabled", true)
-    fun setScamShieldEnabled(v: Boolean) { prefs.edit().putBoolean("scam_shield_enabled", v).apply() }
-    fun isLiveSubtitleEnabled(): Boolean = prefs.getBoolean("live_subtitle_enabled", true)
-    fun setLiveSubtitleEnabled(v: Boolean) { prefs.edit().putBoolean("live_subtitle_enabled", v).apply() }
-    fun isEnergyAwareEnabled(): Boolean = prefs.getBoolean("energy_aware_enabled", true)
-    fun setEnergyAwareEnabled(v: Boolean) { prefs.edit().putBoolean("energy_aware_enabled", v).apply() }
     fun hasShownBatteryPrompt(): Boolean = prefs.getBoolean(KEY_BATTERY_PROMPT_SHOWN, false)
 
     fun markBatteryPromptShown() {
@@ -179,10 +121,7 @@ class JarvisPreferences(context: Context) {
         private const val SETTINGS_PREFS_NAME = "jarvis_settings"
         private const val KEY_API_KEY = "gemini_api_key"
         private const val KEY_VOICE = "selected_voice"
-        private const val KEY_PERSONA = "selected_persona"
-        private const val KEY_FENRIR_STYLE = "fenrir_style"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
-        private const val KEY_USER_STOPPED = "user_stopped_listening"
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_LANGUAGE = "language"

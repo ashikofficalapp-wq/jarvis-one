@@ -16,23 +16,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jarvis.assistant.data.JarvisConstants
 import com.jarvis.assistant.data.JarvisPreferences
-import com.jarvis.assistant.live.VoicePreviewPlayer
 import com.jarvis.assistant.ui.theme.JarvisTypography
 import com.jarvis.assistant.ui.theme.LocalJarvisPalette
 
 /**
- * Monochrome picker for the Fenrir Gemini Live voice with live audio preview per row.
+ * Voice picker. Only Fenrir remains.
  */
 @Composable
 fun VoicePickerScreen(
@@ -42,15 +39,6 @@ fun VoicePickerScreen(
     onBack: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
-    val context = LocalContext.current
-    val previewPlayer = remember { VoicePreviewPlayer(context, prefs) }
-
-    var playingVoice by remember { mutableStateOf<String?>(null) }
-    var previewError by remember { mutableStateOf<String?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose { previewPlayer.stop() }
-    }
 
     Column(
         modifier = Modifier
@@ -61,23 +49,13 @@ fun VoicePickerScreen(
     ) {
         SettingsTopBar(title = "voice", backLabel = "back", onBack = onBack)
 
-        if (!previewError.isNullOrBlank()) {
-            Text(
-                text = previewError.orEmpty(),
-                style = JarvisTypography.statusMono,
-                color = palette.secondary,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-        } else {
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+        Spacer(modifier = Modifier.height(12.dp))
 
         HairlineDivider()
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(JarvisConstants.ALL_VOICES) { voice ->
                 val isSelected = voice.equals(selectedVoice, ignoreCase = true)
-                val isPlaying = playingVoice == voice
 
                 Row(
                     modifier = Modifier
@@ -110,30 +88,6 @@ fun VoicePickerScreen(
                         }
                     }
 
-                    Text(
-                        text = if (isPlaying) "stop" else "play",
-                        style = JarvisTypography.statusMono,
-                        color = palette.primary,
-                        modifier = Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                previewError = null
-                                if (isPlaying) {
-                                    previewPlayer.stop()
-                                    playingVoice = null
-                                } else {
-                                    onSelectVoice(voice)
-                                    previewPlayer.playPreview(
-                                        voiceName = voice,
-                                        onState = { playingVoice = it },
-                                        onError = { previewError = it }
-                                    )
-                                }
-                            }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
                 }
                 HairlineDivider()
             }

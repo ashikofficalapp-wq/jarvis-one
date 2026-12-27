@@ -44,11 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.jarvis.assistant.service.JarvisAccessibilityService
 import com.jarvis.assistant.service.JarvisController
 import com.jarvis.assistant.ui.home.HomeScreen
 import com.jarvis.assistant.ui.settings.AccessibilityExplainerView
-import com.jarvis.assistant.ui.settings.FeaturesScreen
 import com.jarvis.assistant.ui.settings.ApiKeyEntryView
 import com.jarvis.assistant.ui.settings.SettingsScreen
 import com.jarvis.assistant.ui.settings.VoicePickerScreen
@@ -63,20 +61,17 @@ class MainActivity : ComponentActivity() {
         SETTINGS,
         API_KEY,
         VOICE_PICKER,
-        ACCESSIBILITY_EXPLAINER,
-        VOICE_FEATURES
+        ACCESSIBILITY_EXPLAINER
     }
 
     private lateinit var controller: JarvisController
-    private var showPermissionPage by mutableStateOf(false)
-    private var permissionPageDismissed = false
-    private var permissionRefreshTick by mutableStateOf(0)
+    private var showBatteryPrompt by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         controller.syncWakeWordServiceState()
-        refreshSpecialPermissionPrompt()
+        maybeShowBatteryPrompt()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,19 +83,20 @@ class MainActivity : ComponentActivity() {
             val isDark by controller.prefs.isDarkThemeFlow.collectAsState()
             val orbState by controller.orbState.collectAsState()
             val audioLevel by controller.audioLevel.collectAsState()
+            val duoMode by controller.duoMode.collectAsState()
+            val subtitleUser by controller.subtitleUser.collectAsState()
+            val subtitleJarvis by controller.subtitleJarvis.collectAsState()
             val hasApiKey by controller.prefs.hasApiKeyFlow.collectAsState()
             val maskedKey by controller.prefs.maskedApiKeyFlow.collectAsState()
             val selectedVoice by controller.prefs.voiceFlow.collectAsState()
             val wakeWordEnabled by controller.prefs.wakeWordEnabledFlow.collectAsState()
             val transientError by controller.transientError.collectAsState()
-            val persona by controller.personaFlow.collectAsState()
-            val subtitle by controller.subtitle.collectAsState()
 
             var route by remember { mutableStateOf(Route.HOME) }
 
             BackHandler(enabled = route != Route.HOME) {
                 route = when (route) {
-                    Route.API_KEY, Route.VOICE_PICKER, Route.ACCESSIBILITY_EXPLAINER, Route.VOICE_FEATURES -> Route.SETTINGS
+                    Route.API_KEY, Route.VOICE_PICKER, Route.ACCESSIBILITY_EXPLAINER -> Route.SETTINGS
                     Route.SETTINGS -> Route.HOME
                     Route.HOME -> Route.HOME
                 }
@@ -122,19 +118,16 @@ class MainActivity : ComponentActivity() {
                                 audioLevel = audioLevel,
                                 hasApiKey = hasApiKey,
                                 transientError = transientError,
-                                persona = persona,
-                                subtitle = subtitle,
-                                onSelectPersona = { selected ->
-                                    controller.switchPersonaFromTap(selected)
-                                },
                                 onOrbTap = { controller.toggleManualSession() },
-                                onOpenSettings = { route = Route.SETTINGS }
+                                onOpenSettings = { route = Route.SETTINGS },
+                                duoMode = duoMode,
+                                subtitleUser = subtitleUser,
+                                subtitleJarvis = subtitleJarvis
                             )
 
                             Route.SETTINGS -> SettingsScreen(
                                 maskedApiKey = maskedKey,
                                 selectedVoice = selectedVoice,
-                                currentAssistant = persona.displayName,
                                 wakeWordEnabled = wakeWordEnabled,
                                 isDarkTheme = isDark,
                                 onBack = { route = Route.HOME },
@@ -149,9 +142,6 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenPhoneControlExplainer = {
                                     route = Route.ACCESSIBILITY_EXPLAINER
-                                },
-                                onOpenVoiceFeatures = {
-                                    route = Route.VOICE_FEATURES
                                 }
                             )
 
@@ -177,24 +167,19 @@ class MainActivity : ComponentActivity() {
                             Route.ACCESSIBILITY_EXPLAINER -> AccessibilityExplainerView(
                                 onBack = { route = Route.SETTINGS }
                             )
-
-                            Route.VOICE_FEATURES -> FeaturesScreen(
-                                onBack = { route = Route.SETTINGS }
-                            )
                         }
                     }
 
-                    if (showPermissionPage) {
-                        PermissionPageOverlay(
-                            refreshTick = permissionRefreshTick,
-                            onAllowRuntime = { requestStartupPermissions() },
-                            onOpenAccessibility = { openAccessibilitySettings() },
-                            onOpenAppInfo = { openAppInfo() },
-                            onAllowSpecial = { name -> openSpecialPermissionSettings(name) },
-                            onAllowBattery = { openBatteryExemptionSettings() },
-                            onContinue = {
-                                permissionPageDismissed = true
-                                showPermissionPage = false
+                    if (showBatteryPrompt) {
+                        BatteryExemptionOverlay(
+                            onAllow = {
+                                controller.prefs.markBatteryPromptShown()
+                                showBatteryPrompt = false
+                                openBatteryExemptionSettings()
+                            },
+                            onDismiss = {
+                                controller.prefs.markBatteryPromptShown()
+                                showBatteryPrompt = false
                             }
                         )
                     }
@@ -203,72 +188,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        JarvisController.getInstance(this).appInForeground = false
+    }
+
     override fun onResume() {
         super.onResume()
-        controller.ensureSensorGuard()
+        JarvisController.getInstance(this).appInForeground = true
         controller.syncWakeWordServiceState()
-        refreshSpecialPermissionPrompt()
-    }
-
-    // Android special permissions cannot be self-granted silently by a normal app.
-    // Closest lawful flow: on open, if one is missing show ONE clear prompt whose
-    // button opens the exact system page for Jarvis; on return onResume re-checks
-    // automatically and the prompt disappears once it is ON. Never loops: a
-    // dismissed permission is not shown again during this app open.
-    private fun refreshSpecialPermissionPrompt() {
-        permissionRefreshTick++
-        showPermissionPage = !permissionPageDismissed && hasMissingPermission()
-    }
-
-    private fun hasMissingPermission(): Boolean {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
-            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ||
-            !JarvisAccessibilityService.isEnabled(this) ||
-            !Settings.canDrawOverlays(this) ||
-            !Settings.System.canWrite(this) ||
-            !pm.isIgnoringBatteryOptimizations(packageName)
-    }
-
-    private fun openSpecialPermissionSettings(permissionName: String) {
-        val action = if (permissionName == SPECIAL_MODIFY_SETTINGS) {
-            Settings.ACTION_MANAGE_WRITE_SETTINGS
-        } else {
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-        }
-        val intent = Intent(action, Uri.parse("package:$packageName"))
-        runCatching { startActivity(intent) }.onFailure {
-            runCatching { startActivity(Intent(action)) }
-        }
-    }
-
-    private fun openAccessibilitySettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-    }
-
-    private fun openAppInfo() {
-        runCatching {
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                    .setData(Uri.parse("package:$packageName"))
-            )
-        }
     }
 
     private fun requestStartupPermissions() {
-        val needed = mutableListOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA
-        )
-        if (Build.VERSION.SDK_INT >= 33) {
-            needed.add(Manifest.permission.READ_MEDIA_IMAGES)
-            needed.add(Manifest.permission.READ_MEDIA_VIDEO)
-            needed.add(Manifest.permission.READ_MEDIA_AUDIO)
-        } else {
-            needed.add(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
+        val needed = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             needed.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -277,9 +209,21 @@ class MainActivity : ComponentActivity() {
         }
         if (missing.isEmpty()) {
             controller.syncWakeWordServiceState()
-            refreshSpecialPermissionPrompt()
+            maybeShowBatteryPrompt()
         } else {
             permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun maybeShowBatteryPrompt() {
+        if (!controller.prefs.isWakeWordEnabled() || controller.prefs.hasShownBatteryPrompt()) {
+            return
+        }
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            showBatteryPrompt = true
+        } else {
+            controller.prefs.markBatteryPromptShown()
         }
     }
 
@@ -294,104 +238,72 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-
-private const val SPECIAL_MODIFY_SETTINGS = "Modify system settings"
-private const val SPECIAL_DISPLAY_OVER_APPS = "Display over other apps"
-
-/**
- * New-style permission page: ONE page listing every permission with its
- * live On/Off state and an Allow button per row, like modern apps.
- * Returning from any system page re-checks automatically (onResume);
- * the page disappears by itself once everything is On.
- */
 @Composable
-private fun PermissionPageOverlay(
-    refreshTick: Int,
-    onAllowRuntime: () -> Unit,
-    onOpenAccessibility: () -> Unit,
-    onOpenAppInfo: () -> Unit,
-    onAllowSpecial: (String) -> Unit,
-    onAllowBattery: () -> Unit,
-    onContinue: () -> Unit
+private fun BatteryExemptionOverlay(
+    onAllow: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
     val onePx = with(LocalDensity.current) { 1.toDp() }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    // refreshTick read so rows recompute after returning from Settings.
-    @Suppress("UNUSED_EXPRESSION") refreshTick
-    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    val rows = listOf(
-        Triple("Microphone", "Jarvis hears your voice",
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) to onAllowRuntime,
-        Triple("Notifications", "Jarvis stays ready in background",
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) to onAllowRuntime,
-        Triple("Phone control", "Screen dekhe tap, type, scroll",
-            JarvisAccessibilityService.isEnabled(context)) to onOpenAccessibility,
-        Triple("Display over other apps", "App khulte ar screen-e dekhate",
-            Settings.canDrawOverlays(context)) to { onAllowSpecial(SPECIAL_DISPLAY_OVER_APPS) },
-        Triple("Modify system settings", "Brightness ar volume bodlate",
-            Settings.System.canWrite(context)) to { onAllowSpecial(SPECIAL_MODIFY_SETTINGS) },
-        Triple("Battery unrestricted", "Screen off thakleo wake name shunbe",
-            pm.isIgnoringBatteryOptimizations(context.packageName)) to onAllowBattery
-    )
+
     Box(
-        modifier = Modifier.fillMaxSize()
-            .background(palette.background)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-            .padding(20.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background.copy(alpha = 0.88f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(text = "Permissions", style = JarvisTypography.titleLight, color = palette.primary)
-            Spacer(modifier = Modifier.height(6.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(palette.background)
+                .border(onePx, palette.divider)
+                .padding(22.dp)
+        ) {
             Text(
-                text = "Jarvis thik moto kaj korte ei permission gulo On koro. Allow chaple thik page khulbe, On kore fire aslei ekhane On dekhabe.",
-                style = JarvisTypography.bodyLight, color = palette.secondary
+                text = "background wake word",
+                style = JarvisTypography.statusMono,
+                color = palette.primary
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            rows.forEach { (info, action) ->
-                val (name, why, on) = info
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = name, style = JarvisTypography.bodyLight, color = palette.primary)
-                        Text(text = why, style = JarvisTypography.statusMono, color = palette.secondary)
-                    }
-                    if (on) {
-                        Text(text = "On", style = JarvisTypography.statusMono, color = palette.primary)
-                    } else {
-                        Text(
-                            text = "Allow",
-                            style = JarvisTypography.statusMono,
-                            color = palette.background,
-                            modifier = Modifier.background(palette.primary)
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = action)
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
-                    }
-                }
-                Box(modifier = Modifier.fillMaxWidth().height(onePx).background(palette.divider))
-            }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Phone control na khulle: App info, teen dot, Allow restricted settings On, tarpor Phone control Allow.",
-                style = JarvisTypography.bodyLight, color = palette.secondary
+                text = "Allow unrestricted battery use so Jarvis can keep listening for \"hey jarvis\" when the screen is off.",
+                style = JarvisTypography.bodyLight,
+                color = palette.secondary
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Spacer(modifier = Modifier.height(22.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
                 Text(
-                    text = "App info", style = JarvisTypography.statusMono, color = palette.secondary,
-                    modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOpenAppInfo)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                    text = "later",
+                    style = JarvisTypography.statusMono,
+                    color = palette.secondary,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
                 Text(
-                    text = "Continue", style = JarvisTypography.statusMono, color = palette.primary,
-                    modifier = Modifier.border(onePx, palette.primary)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onContinue)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                    text = "allow",
+                    style = JarvisTypography.statusMono,
+                    color = palette.primary,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onAllow
+                        )
+                        .padding(start = 12.dp, top = 6.dp, bottom = 6.dp)
                 )
             }
         }

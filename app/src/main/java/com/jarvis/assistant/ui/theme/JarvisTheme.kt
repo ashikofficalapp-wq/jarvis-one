@@ -3,6 +3,7 @@ package com.jarvis.assistant.ui.theme
 import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -28,17 +29,17 @@ data class JarvisPalette(
 
 val DarkJarvisPalette = JarvisPalette(
     background = Color(0xFF000000),
-    primary = Color(0xFF2E9BFF),
-    secondary = Color(0xFF8FCBFF),
-    divider = Color(0xFF0B2A4A),
+    primary = Color(0xFFFFFFFF),
+    secondary = Color(0xFF808080),
+    divider = Color(0xFF262626),
     isDark = true
 )
 
 val LightJarvisPalette = JarvisPalette(
-    background = Color(0xFF000000),
-    primary = Color(0xFF2E9BFF),
-    secondary = Color(0xFF8FCBFF),
-    divider = Color(0xFF0B2A4A),
+    background = Color(0xFFFFFFFF),
+    primary = Color(0xFF000000),
+    secondary = Color(0xFF808080),
+    divider = Color(0xFFD9D9D9),
     isDark = false
 )
 
@@ -72,7 +73,7 @@ fun JarvisTheme(
     isDark: Boolean,
     content: @Composable () -> Unit
 ) {
-    val palette = DarkJarvisPalette // New blue-on-black look always
+    val palette = if (isDark) DarkJarvisPalette else LightJarvisPalette
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -88,19 +89,29 @@ fun JarvisTheme(
         }
     }
 
-    // Always the black/blue scheme. (The old light branch called
-    // lightColorScheme, whose stale compiled reference crashed the app
-    // with NoSuchMethodError on open.)
-    val materialColors = darkColorScheme(
-        primary = palette.primary,
-        onPrimary = palette.background,
-        background = palette.background,
-        onBackground = palette.primary,
-        surface = palette.background,
-        onSurface = palette.primary,
-        secondary = palette.secondary,
-        outline = palette.divider
-    )
+    val materialColors = if (isDark) {
+        darkColorScheme(
+            primary = palette.primary,
+            onPrimary = palette.background,
+            background = palette.background,
+            onBackground = palette.primary,
+            surface = palette.background,
+            onSurface = palette.primary,
+            secondary = palette.secondary,
+            outline = palette.divider
+        )
+    } else {
+        lightColorScheme(
+            primary = palette.primary,
+            onPrimary = palette.background,
+            background = palette.background,
+            onBackground = palette.primary,
+            surface = palette.background,
+            onSurface = palette.primary,
+            secondary = palette.secondary,
+            outline = palette.divider
+        )
+    }
 
     CompositionLocalProvider(LocalJarvisPalette provides palette) {
         MaterialTheme(

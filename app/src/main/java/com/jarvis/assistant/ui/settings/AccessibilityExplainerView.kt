@@ -62,7 +62,7 @@ fun AccessibilityExplainerView(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "1. End any call first - Android blocks this during a call (Can't complete action during call).\n2. Open App info below, tap the three dots in the top-right corner, and choose Allow restricted settings.\n3. Open Accessibility below, select Jarvis, and turn Use Jarvis on.",
+            text = "1. Open App info below, tap the three dots in the top-right corner, and choose Allow restricted settings.\n2. Open Accessibility below, select Jarvis, and turn it on.",
             style = JarvisTypography.bodyLight,
             color = palette.secondary
         )

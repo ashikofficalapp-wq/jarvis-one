@@ -6,25 +6,16 @@ plugins {
 
 android {
     namespace = "com.jarvis.assistant"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
-        targetSdk = 33
-        versionCode = 46
+        targetSdk = 34
+        versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
-    signingConfigs {
-        getByName("debug") {
-            storeFile = file("/home/hatch/workspace/apk-build/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -44,24 +35,8 @@ android {
         compose = true
     }
 
-    packaging {
-        resources {
-            excludes += setOf(
-                "nonJvmMain/**",
-                "commonMain/**",
-                "nativeMain/**",
-                "jvmMain/**",
-                "jsMain/**",
-                "wasmJsMain/**",
-                "META-INF/*.kotlin_module",
-                "META-INF/versions/**"
-            )
-            pickFirsts += setOf(
-                "META-INF/AL2.0", "META-INF/LGPL2.1",
-                "META-INF/kotlin-project-structure-metadata.json",
-                "**/*.knm", "**/manifest"
-            )
-        }
+    androidResources {
+        noCompress += listOf("mdl", "fst", "int", "stats", "dubm", "ie", "mat", "conf")
     }
 }
 
@@ -81,12 +56,4 @@ dependencies {
 
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
-}
-
-configurations.all {
-    resolutionStrategy {
-        force("androidx.collection:collection:1.4.4")
-        force("androidx.collection:collection-jvm:1.4.4")
-        force("androidx.collection:collection-ktx:1.4.4")
-    }
 }

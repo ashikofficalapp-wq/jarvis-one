@@ -26,15 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import android.app.role.RoleManager
 import android.content.Intent
-import android.os.Build
+import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import com.jarvis.assistant.service.JarvisAccessibilityService
-import com.jarvis.assistant.data.JarvisPreferences
-import com.jarvis.assistant.live.FenrirPreview
 import com.jarvis.assistant.ui.theme.JarvisTypography
 import com.jarvis.assistant.ui.theme.LocalJarvisPalette
 
@@ -45,7 +40,6 @@ import com.jarvis.assistant.ui.theme.LocalJarvisPalette
 fun SettingsScreen(
     maskedApiKey: String,
     selectedVoice: String,
-    currentAssistant: String = "Jarvis",
     wakeWordEnabled: Boolean,
     isDarkTheme: Boolean,
     onBack: () -> Unit,
@@ -53,8 +47,7 @@ fun SettingsScreen(
     onOpenVoicePicker: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
-    onOpenPhoneControlExplainer: () -> Unit,
-    onOpenVoiceFeatures: () -> Unit = {}
+    onOpenPhoneControlExplainer: () -> Unit
 ) {
     val palette = LocalJarvisPalette.current
     val context = LocalContext.current
@@ -103,27 +96,6 @@ fun SettingsScreen(
         )
         HairlineDivider()
 
-        // Current assistant (switch on the home screen selector).
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 15.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "assistant",
-                style = JarvisTypography.bodyLight,
-                color = palette.primary
-            )
-            Text(
-                text = currentAssistant.lowercase(),
-                style = JarvisTypography.bodyLight,
-                color = palette.secondary
-            )
-        }
-        HairlineDivider()
-
         // Row 3 - wake word
         Row(
             modifier = Modifier
@@ -132,7 +104,7 @@ fun SettingsScreen(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) { onToggleWakeWord(!wakeWordEnabled) }
-                .padding(vertical = 15.dp),
+                .padding(vertical = 22.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -151,7 +123,7 @@ fun SettingsScreen(
         // Row 4 - theme
         SettingsActionRow(
             label = "theme",
-            value = "green",
+            value = if (isDarkTheme) "dark" else "lighting",
             onClick = { onToggleTheme(!isDarkTheme) }
         )
         HairlineDivider()
@@ -164,110 +136,34 @@ fun SettingsScreen(
         )
         HairlineDivider()
 
-        // Gola chena
+        // Row 6 - floating window (draw over apps, for the small round face)
+        var floatingOn by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+        DisposableEffect(lifecycleOwner, context) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    floatingOn = Settings.canDrawOverlays(context)
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
         SettingsActionRow(
-            label = "Gola chena",
-            value = "Open",
-            onClick = onOpenVoiceFeatures
-        )
-        HairlineDivider()
-
-        // Row 6 - notifications access
-        SettingsActionRow(
-            label = "notifications",
-            value = "allow",
-            onClick = { runCatching { context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) } }
-        )
-        HairlineDivider()
-
-
-        // Row 7 - call screening role
-        val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
-        SettingsActionRow(
-            label = "call screening",
-            value = "allow",
+            label = "floating window",
+            value = if (floatingOn) "on" else "off",
             onClick = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val rm = context.getSystemService(RoleManager::class.java)
-                    if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && !rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
-                        runCatching { roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)) }
-                    }
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + context.packageName)
+                        )
+                    )
                 }
             }
         )
         HairlineDivider()
-
-
-        // v40: Back tap / Scam shield / Energy mode
-        var backTapOn by remember { mutableStateOf(JarvisPreferences(context).isBackTapEnabled()) }
-        var backSens by remember { mutableStateOf(JarvisPreferences(context).getBackTapSensitivity()) }
-        var scamOn by remember { mutableStateOf(JarvisPreferences(context).isScamShieldEnabled()) }
-        var energyOn by remember { mutableStateOf(JarvisPreferences(context).isEnergyAwareEnabled()) }
-        var subtitleOn by remember { mutableStateOf(JarvisPreferences(context).isLiveSubtitleEnabled()) }
-        SettingsActionRow(label = "Back tap", value = if (backTapOn) "On" else "Off", onClick = { backTapOn = !backTapOn; JarvisPreferences(context).setBackTapEnabled(backTapOn) })
-        HairlineDivider()
-        SettingsActionRow(label = "Back tap sensitivity", value = when(backSens){1->"Low";3->"Very high";else->"High"}, onClick = { backSens = if (backSens>=3) 1 else backSens+1; JarvisPreferences(context).setBackTapSensitivity(backSens) })
-        HairlineDivider()
-        SettingsActionRow(label = "Scam shield", value = if (scamOn) "On" else "Off", onClick = { scamOn = !scamOn; JarvisPreferences(context).setScamShieldEnabled(scamOn) })
-        HairlineDivider()
-        SettingsActionRow(label = "Energy mode", value = if (energyOn) "On" else "Off", onClick = { energyOn = !energyOn; JarvisPreferences(context).setEnergyAwareEnabled(energyOn) })
-        HairlineDivider()
-        SettingsActionRow(label = "Live subtitle", value = if (subtitleOn) "On" else "Off", onClick = { subtitleOn = !subtitleOn; JarvisPreferences(context).setLiveSubtitleEnabled(subtitleOn); if (!subtitleOn) com.jarvis.assistant.features.LiveSubtitleOverlay.hide(context) })
-        HairlineDivider()
-
-        // Fenrir style: Classic / Deep / Fun, each with Preview (real Fenrir,
-        // user's own key, developer identity). Default Fun until chosen.
-        var fenrirStyle by remember { mutableStateOf(JarvisPreferences(context).getFenrirStyle()) }
-        var previewState by remember { mutableStateOf("") }
-        for (style in listOf("Classic", "Deep", "Fun")) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (fenrirStyle == style) "$style ✓" else style,
-                    style = JarvisTypography.bodyLight,
-                    color = palette.primary,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        fenrirStyle = style
-                        JarvisPreferences(context).setFenrirStyle(style)
-                    }
-                )
-                Text(
-                    text = if (previewState == style) "Playing" else "Preview",
-                    style = JarvisTypography.statusMono,
-                    color = palette.secondary,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        previewState = style
-                        Thread({
-                            val key = JarvisPreferences(context).getApiKey().orEmpty()
-                            val ok = FenrirPreview.previewStyle(key, style)
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                previewState = if (ok) "" else "Failed"
-                            }
-                        }, "FenrirPreview").start()
-                    }
-                )
-            }
-            HairlineDivider()
-        }
-        if (previewState == "Failed") {
-            Text(
-                text = "Preview failed - internet / api key check karo",
-                style = JarvisTypography.statusMono,
-                color = palette.secondary
-            )
-        }
     }
 }
-
 
 @Composable
 private fun SettingsActionRow(
@@ -284,7 +180,7 @@ private fun SettingsActionRow(
                 indication = null,
                 onClick = onClick
             )
-            .padding(vertical = 15.dp),
+            .padding(vertical = 22.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
